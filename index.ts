@@ -123,6 +123,7 @@ export default class EmailInvitePlugin extends AdminForthPlugin {
         file: this.componentPath('SetPassword.vue'), 
         meta: { 
           sidebarAndHeader: "none",
+          hideFromSearchEngines: true,
           pluginInstanceId: this.pluginInstanceId,
           passwordField: {
             minLength: passwordField.minLength,
