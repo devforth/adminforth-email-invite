@@ -284,10 +284,6 @@ export default class EmailInvitePlugin extends AdminForthPlugin {
             userRecord = await this.adminforth.resource(this.authResource.resourceId).get(Filters.EQ(this.primaryKeyColumn.name, recordId));
           }
           
-          if (decoded.ph !== this.passwordHashDigest(userRecord[this.passwordHashField])) {
-            return { error: 'Token has already been used', ok: false };
-          }
-
           if (!userRecord && email) {
             const records = await this.adminforth.resource(this.authResource.resourceId).list(
               Filters.EQ(this.options.emailField, email),
@@ -297,6 +293,9 @@ export default class EmailInvitePlugin extends AdminForthPlugin {
           }
           if (!userRecord) {
             return { error: 'User not found', ok: false };
+          }
+          if (decoded.ph !== this.passwordHashDigest(userRecord[this.passwordHashField])) {
+            return { error: 'Token has already been used', ok: false };
           }
 
           if ( this.options.emailConfirmedField && userRecord[this.options.emailConfirmedField] ) {
