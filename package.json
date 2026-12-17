@@ -13,7 +13,8 @@
     "url": "https://github.com/devforth/adminforth-email-invite.git"
   },
   "scripts": {
-    "build": "tsc && rsync -av --exclude 'node_modules' custom dist/"
+    "build": "tsc && rsync -av --exclude 'node_modules' custom dist/",
+    "test": "vitest run"
   },
   "keywords": [
     "adminforth",
@@ -31,10 +32,11 @@
     "adminforth": "^4.28.3",
     "semantic-release": "^25.0.9",
     "semantic-release-slack-bot": "^4.0.2",
-    "typescript": "^7.0.2"
+    "typescript": "^7.0.2",
+    "vitest": "^5.1.2"
   },
   "peerDependencies": {
-    "adminforth": "^4.7.3"
+    "adminforth": "^4.20.0"
   },
   "publishConfig": {
     "access": "public"

@@ -1,4 +1,4 @@
-import AdminForth, { AdminForthPlugin, suggestIfTypo, Filters, afLogger } from "adminforth";
+import AdminForth, { AdminForthPlugin, suggestIfTypo, Filters, afLogger, interpretResource, ActionCheckSource, AllowedActionsEnum } from "adminforth";
 import type { IAdminForth, IHttpServer, AdminForthResourcePages, AdminForthResourceColumn, AdminForthDataTypes, AdminForthResource, AdminUser, HttpExtra } from "adminforth";
 import type { PluginOptions } from './types.js';
 import { z } from "zod";
@@ -20,6 +20,7 @@ export default class EmailInvitePlugin extends AdminForthPlugin {
   emailConfirmedField?: AdminForthResourceColumn;
   passwordHashField!: string;
   primaryKeyColumn!: AdminForthResourceColumn;
+  allowedOrigins!: string[];
 
   constructor(options: PluginOptions) {
     super(options, import.meta.url);
@@ -46,6 +47,22 @@ export default class EmailInvitePlugin extends AdminForthPlugin {
     if (!this.options.adapter) {
       throw new Error('Adapter is required. Please provide a valid email adapter in the plugin options.');
     }
+
+    const origins = [this.options.expectedOrigin].flat();
+    if (!origins.length || origins.some(o => !o)) {
+      throw new Error(
+        'EmailInvite: expectedOrigin is required. Set it to the admin panel origin(s) ' +
+        '(e.g. "https://admin.example.com") so invite links can only point to a trusted host.'
+      );
+    }
+    this.allowedOrigins = origins.map(o => {
+      // "localhost:3000" parses as a URL with the scheme "localhost:" and the origin "null"
+      const origin = URL.canParse(o) ? new URL(o).origin : 'null';
+      if (origin === 'null') {
+        throw new Error(`EmailInvite: expectedOrigin "${o}" is not a valid absolute URL/origin.`);
+      }
+      return origin;
+    });
 
     if (!adminforth.config.auth) {
       throw new Error('Auth configuration is required for email invite plugin');
@@ -204,9 +221,9 @@ export default class EmailInvitePlugin extends AdminForthPlugin {
          '7d' // 7 days validity
        );
 
-       const host = extra?.headers?.host || 'localhost';
-       const protocol = extra?.headers?.['x-forwarded-proto'] || 'http';
-       const inviteUrl = `${protocol}://${host}/set-password?token=${inviteToken}`;
+       // never built from Host or X-Forwarded-* headers: a forged one would send the token to the attacker's host
+       const origin = this.allowedOrigins.find(o => o === extra?.headers?.origin) ?? this.allowedOrigins[0];
+       const inviteUrl = `${origin}${adminforth.config.baseUrlSlashed}set-password?token=${inviteToken}`;
 
        const emailSubject = `You're invited to ${brandName}`;
        const emailText = `
@@ -337,15 +354,29 @@ export default class EmailInvitePlugin extends AdminForthPlugin {
       path: `/plugin/${this.pluginInstanceId}/resend-invite`,
       agent: { hiddenFromAgents: true },
       request_schema: resendInviteBodySchema,
-      handler: async ({ body, adminUser, response }) => {
+      handler: async ({ body, adminUser, headers, query, cookies, requestUrl, response }) => {
         const data = body as z.infer<typeof resendInviteBodySchema>;
         const { recordId } = data;
 
         try {
-          // Get the user record
-          const userRecord = await this.adminforth.resource(this.authResource.resourceId).get(recordId as any);
-          if (!userRecord) {
+          const resource = this.adminforth.resource(this.authResource.resourceId);
+          const filter = Filters.EQ(this.primaryKeyColumn.name, recordId);
+          // looked up as the admin, so a user outside their row scope is reported as missing
+          const visibleRecord = await resource.asUser(adminUser).get(filter).catch(() => null);
+          if (!visibleRecord) {
             return { error: 'User not found', ok: false };
+          }
+          // the full row: the invite token binds the password hash, which is hidden from the admin
+          const userRecord = await resource.get(filter);
+          const { allowedActions } = await interpretResource(
+            adminUser,
+            this.authResource,
+            { oldRecord: userRecord, pk: recordId },
+            ActionCheckSource.EditRequest,
+            this.adminforth
+          );
+          if (allowedActions[AllowedActionsEnum.edit] !== true) {
+            return { error: 'You are not allowed to resend the invitation to this user', ok: false };
           }
 
           // Simulate the afterSave hook call to resend invite
@@ -355,6 +386,7 @@ export default class EmailInvitePlugin extends AdminForthPlugin {
             record: userRecord,
             adminUser,
             adminforth: this.adminforth,
+            extra: { body, query, headers, cookies, requestUrl, response },
           });
 
           return { ok: true };
