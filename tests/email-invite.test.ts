@@ -112,6 +112,14 @@ describe('POST resend-invite', () => {
     expect(ctx.sentText()).toContain(LINK);
   });
 
+  it('gives an edit check of the user an empty newRecord', async () => {
+    const ctx = await setup();
+    adminforthMock.interpretResource.mockImplementation(async (_admin: any, _resource: any, { oldRecord, newRecord }: any) => (
+      { allowedActions: { edit: oldRecord.id === USER.id && !('email' in newRecord) } }
+    ));
+    expect(await ctx.resend()).toEqual({ ok: true });
+  });
+
   it('is refused to an admin who cannot edit the user', async () => {
     const ctx = await setup({ editAllowed: false });
     expect((await ctx.resend()).ok).toBe(false);

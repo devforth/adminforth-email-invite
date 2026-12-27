@@ -371,7 +371,8 @@ export default class EmailInvitePlugin extends AdminForthPlugin {
           const { allowedActions } = await interpretResource(
             adminUser,
             this.authResource,
-            { oldRecord: userRecord, pk: recordId },
+            // an edit check may read newRecord, no field is changed here
+            { oldRecord: userRecord, newRecord: {}, pk: recordId },
             ActionCheckSource.EditRequest,
             this.adminforth
           );
