@@ -13,6 +13,8 @@ const resendInviteBodySchema = z.object({
   recordId: z.union([z.string(), z.number()]),
 }).strict();
 
+const NOT_SENT_WARNING = 'The user was created, but the invitation email could not be sent. The reason is in the server log.';
+
 export default class EmailInvitePlugin extends AdminForthPlugin {
   options: PluginOptions;
   authResource!: AdminForthResource;
@@ -198,7 +200,7 @@ export default class EmailInvitePlugin extends AdminForthPlugin {
     adminUser: AdminUser;
     adminforth: IAdminForth;
     extra?: HttpExtra;
-  }): Promise<{ok: boolean, error?: string}> {
+  }): Promise<{ok: boolean, error?: string, warning?: string}> {
     try {
       const email = record[this.options.emailField];
       const newRecordId = record[this.primaryKeyColumn.name];
@@ -266,6 +268,7 @@ export default class EmailInvitePlugin extends AdminForthPlugin {
 
        if (result && result.error) {
          console.error('Failed to send invite email:', result.error);
+         return { ok: true, warning: NOT_SENT_WARNING };
        } else {
          console.log('Invite email sent successfully to:', email);
        }
@@ -273,7 +276,7 @@ export default class EmailInvitePlugin extends AdminForthPlugin {
       return { ok: true };
     } catch (error) {
       console.error('Error sending invite email:', error);
-      return { ok: true };
+      return { ok: true, warning: NOT_SENT_WARNING };
     }
   }
 

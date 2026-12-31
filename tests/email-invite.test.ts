@@ -103,6 +103,15 @@ describe('invite link on user creation', () => {
     await ctx.invite({ origin: 'https://admin.example.org' });
     expect(ctx.sentText()).toContain('https://admin.example.org/admin/set-password?token=TOKEN');
   });
+
+  it.each([
+    ['answers with an error', async () => ({ error: 'refused' })],
+    ['throws', async () => { throw new Error('offline'); }],
+  ])('keeps the user and returns a warning when the email adapter %s', async (_name, sendEmail) => {
+    const ctx = await setup();
+    ctx.adapter.sendEmail.mockImplementation(sendEmail);
+    expect(await ctx.invite({})).toEqual({ ok: true, warning: expect.stringContaining('could not be sent') });
+  });
 });
 
 describe('POST resend-invite', () => {

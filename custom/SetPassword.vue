@@ -258,9 +258,10 @@ async function setPassword() {
 }
 
 async function logoutUser() {
-  userStore.unauthorize();
-  await userStore.logout();
-  router.push({ name: 'login' })
+  // false: the server did not close the session
+  if (await userStore.logout() !== false) {
+    router.push({ name: 'login' })
+  }
 }
 
 function stayLoggedIn() {
