@@ -1,4 +1,4 @@
-import AdminForth, { AdminForthPlugin, suggestIfTypo, Filters, afLogger, interpretResource, ActionCheckSource, AllowedActionsEnum } from "adminforth";
+import AdminForth, { AdminForthPlugin, suggestIfTypo, Filters, interpretResource, ActionCheckSource, AllowedActionsEnum } from "adminforth";
 import type { IAdminForth, IHttpServer, AdminForthResourcePages, AdminForthResourceColumn, AdminForthDataTypes, AdminForthResource, AdminUser, HttpExtra } from "adminforth";
 import type { PluginOptions } from './types.js';
 import { z } from "zod";
@@ -34,10 +34,6 @@ export default class EmailInvitePlugin extends AdminForthPlugin {
   async modifyResourceConfig(adminforth: IAdminForth, resourceConfig: AdminForthResource) {
     super.modifyResourceConfig(adminforth, resourceConfig);
 
-    if (!this.options.emailConfirmedField) {
-      afLogger.warn('emailConfirmedField is not set in EmailPasswordReset options. Invintation link can be re-user many times until for the 7d without any limits, so we recommend to setup this field to prevent security issues')
-    }
-  
     if (!this.options.emailField) {
       throw new Error(`emailField is required and should be a name of field in auth resource`);
     }
@@ -207,7 +203,7 @@ export default class EmailInvitePlugin extends AdminForthPlugin {
       
       if (!email || !/\S+@\S+\.\S+/.test(email)) {
         console.warn('Email invite plugin: Invalid or missing email address');
-        return { ok: true }; // Don't fail user creation for email issues
+        return { ok: true, ...(email && { warning: NOT_SENT_WARNING }) }; // Don't fail user creation for email issues
       }
 
       const brandName = adminforth.config.customization.brandName || 'Admin Panel';
@@ -242,17 +238,18 @@ export default class EmailInvitePlugin extends AdminForthPlugin {
          The ${brandName} Team
        `;
        
+       const brandNameHtml = String(brandName).replace(/&/g, '&amp;').replace(/</g, '&lt;');
        const emailHtml = `
          <html>
            <head></head>
            <body>
              <p>Dear user,</p>
-             <p>You have been invited to join ${brandName}. To complete your registration and set your password, click the link below:</p>
+             <p>You have been invited to join ${brandNameHtml}. To complete your registration and set your password, click the link below:</p>
              <p><a href="${inviteUrl}">Set your password</a></p>
              <p>If you didn't expect this invitation, please ignore this email.</p>
              <p>Link is valid for 7 days.</p>
              <p>Thanks,</p>
-             <p>The ${brandName} Team</p>
+             <p>The ${brandNameHtml} Team</p>
            </body>
          </html>
        `;
